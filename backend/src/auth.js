@@ -258,6 +258,14 @@ function canViewGallery(user) {
 // Synchronisation et liens vers le Drive : bureau uniquement
 const canManageGallery = (user) => Boolean(user?.is_bureau);
 
+// Kanban : le bureau et les niveaux 2 voient toutes les tâches ; un niveau 1 seulement celles dont il est responsable ou auteur
+const canViewAllTasks = (user) => Boolean(user?.is_bureau) || Number(user?.level) >= 2;
+
+// Filtre SQL des tâches visibles : le paramètre $n reçoit taskViewer(user), NULL quand l'utilisateur voit tout
+const taskViewer = (user) => (canViewAllTasks(user) ? null : user.id);
+const visibleTaskSql = (alias, n) =>
+  `($${n}::int IS NULL OR ${alias}.created_by = $${n} OR EXISTS (SELECT 1 FROM task_assignees va WHERE va.task_id = ${alias}.id AND va.user_id = $${n}))`;
+
 function requireGallery(req, res, next) {
   if (!canViewGallery(req.user)) {
     return res.status(403).json({ error: 'Galerie réservée aux membres validés de l’association' });
@@ -288,5 +296,8 @@ module.exports = {
   getAskAreceAccess,
   canViewGallery,
   canManageGallery,
+  canViewAllTasks,
+  taskViewer,
+  visibleTaskSql,
   requireGallery,
 };

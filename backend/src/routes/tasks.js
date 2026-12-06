@@ -1,10 +1,11 @@
-// Kanban des tâches de l'asso : tous les membres validés voient, créent, modifient et déplacent les tâches.
+// Kanban des tâches de l'asso : les membres validés créent, modifient et déplacent les tâches qu'ils voient
+// (toutes pour le bureau et les niveaux 2, celles dont on est responsable ou auteur pour un niveau 1).
 // Suppression d'une tâche : son auteur ou le bureau. Pôles : gérés par le bureau.
 const express = require('express');
 const { avatarUrl } = require('../avatars');
 const { query, withTransaction } = require('../db');
 const { parseId, isValidDate, optionalText, unique } = require('../validation');
-const { authenticateToken, requireMember, requireBureau } = require('../auth');
+const { authenticateToken, requireMember, requireBureau, canViewAllTasks, taskViewer, visibleTaskSql } = require('../auth');
 const { notifyTaskAssignedLater } = require('../notifications/taskAssigned');
 const deps = require('../taskDependencies');
 
@@ -204,13 +205,16 @@ async function saveAssignees(client, taskId, assignees) {
 
 const formatPole = (r) => ({ id: r.id, name: r.name, color: r.color, position: r.position });
 
-// GET /api/tasks — toutes les tâches, les pôles et les membres pouvant être responsables
+// GET /api/tasks — les tâches visibles, les pôles et les membres pouvant être responsables
 router.get('/', async (req, res) => {
+  const viewer = [taskViewer(req.user)];
   const [{ rows }, poles, members] = await Promise.all([
-    query(`${SELECT_TASKS} ORDER BY t.position, t.id`),
+    query(`${SELECT_TASKS} WHERE ${visibleTaskSql('t', 1)} ORDER BY t.position, t.id`, viewer),
     query(
-      `SELECT p.*, COUNT(t.id)::int AS task_count FROM task_poles p LEFT JOIN tasks t ON t.pole_id = p.id
-        GROUP BY p.id ORDER BY p.position, LOWER(p.name)`
+      `SELECT p.*, COUNT(t.id)::int AS task_count FROM task_poles p
+         LEFT JOIN tasks t ON t.pole_id = p.id AND ${visibleTaskSql('t', 1)}
+        GROUP BY p.id ORDER BY p.position, LOWER(p.name)`,
+      viewer
     ),
     assignableMembers(),
   ]);
@@ -221,6 +225,7 @@ router.get('/', async (req, res) => {
     poles: poles.rows.map((r) => ({ ...formatPole(r), taskCount: r.task_count })),
     members,
     canManagePoles: req.user.is_bureau,
+    viewAll: canViewAllTasks(req.user),
   });
 });
 
@@ -271,8 +276,9 @@ router.patch('/:id', async (req, res) => {
       sets += `${c} = $${params.length}, `;
     }
     const { rowCount } = await client.query(
-      `UPDATE tasks SET ${sets}updated_by = $${params.length + 1}, updated_at = NOW()${completed} WHERE id = $1`,
-      [...params, req.user.id]
+      `UPDATE tasks SET ${sets}updated_by = $${params.length + 1}, updated_at = NOW()${completed}
+        WHERE id = $1 AND ${visibleTaskSql('tasks', params.length + 2)}`,
+      [...params, req.user.id, taskViewer(req.user)]
     );
     if (rowCount > 0 && assignees) added = await saveAssignees(client, id, assignees);
     if (rowCount > 0 && dependsOn) await saveDependencies(client, id, dependsOn, req.user.id);
@@ -307,10 +313,14 @@ const formatComment = (r, viewer) => ({
   canDelete: viewer.is_bureau || r.user_id === viewer.id,
 });
 
+const isVisible = async (id, user) =>
+  (await query(`SELECT 1 FROM tasks t WHERE t.id = $1 AND ${visibleTaskSql('t', 2)}`, [id, taskViewer(user)])).rowCount > 0;
+
 // GET /api/tasks/:id/comments
 router.get('/:id/comments', async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) return res.status(400).json({ error: 'Identifiant invalide' });
+  if (!(await isVisible(id, req.user))) return res.status(404).json({ error: 'Tâche introuvable' });
   const { rows } = await query(
     `SELECT c.*, u.full_name FROM task_comments c LEFT JOIN users u ON u.id = c.user_id
       WHERE c.task_id = $1 ORDER BY c.created_at, c.id`,
@@ -325,8 +335,7 @@ router.post('/:id/comments', async (req, res) => {
   if (!id) return res.status(400).json({ error: 'Identifiant invalide' });
   const body = optionalText(req.body?.body ?? null, 5000);
   if (!body) return res.status(400).json({ error: 'Commentaire vide ou trop long (5000 caractères max)' });
-  const { rowCount } = await query('SELECT 1 FROM tasks WHERE id = $1', [id]);
-  if (rowCount === 0) return res.status(404).json({ error: 'Tâche introuvable' });
+  if (!(await isVisible(id, req.user))) return res.status(404).json({ error: 'Tâche introuvable' });
   const { rows } = await query(
     'INSERT INTO task_comments (task_id, user_id, body) VALUES ($1, $2, $3) RETURNING *',
     [id, req.user.id, body]
