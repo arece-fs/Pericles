@@ -3,7 +3,7 @@
 // galerie (canViewGallery), sponsoring (hasSponsoringAccess), inscriptions en attente (bureau).
 const express = require('express');
 const { query } = require('../db');
-const { authenticateToken, canViewUser, canViewGallery } = require('../auth');
+const { authenticateToken, canViewUser, canViewGallery, taskViewer, visibleTaskSql } = require('../auth');
 const { hasSponsoringAccess } = require('../sponsoring');
 const galleryService = require('../gallery/galleryService');
 const accueil = require('../accueil');
@@ -47,23 +47,24 @@ async function loadMemberBlocks(user, today) {
               COUNT(*) FILTER (WHERE status <> 'done' AND due_date < $1::date)::int AS overdue,
               COUNT(*) FILTER (WHERE status = 'done'
                                  AND completed_at >= ($2::date::timestamp AT TIME ZONE '${accueil.TIME_ZONE}'))::int AS done_this_month
-         FROM tasks`,
-      [today, accueil.monthStart(today)]
+         FROM tasks t WHERE ${visibleTaskSql('t', 3)}`,
+      [today, accueil.monthStart(today), taskViewer(user)]
     ),
     query(
       `SELECT ${TASK_COLUMNS}, (COUNT(*) OVER ())::int AS total
          FROM tasks t LEFT JOIN task_poles p ON p.id = t.pole_id
-        WHERE t.status <> 'done' AND t.due_date BETWEEN $1::date AND $2::date
+        WHERE t.status <> 'done' AND t.due_date BETWEEN $1::date AND $2::date AND ${visibleTaskSql('t', 3)}
         ORDER BY t.due_date, CASE t.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, t.id
         LIMIT ${UPCOMING_LIMIT}`,
-      [today, accueil.addDays(today, accueil.UPCOMING_DAYS)]
+      [today, accueil.addDays(today, accueil.UPCOMING_DAYS), taskViewer(user)]
     ),
     query(
       `SELECT ${TASK_COLUMNS}
          FROM tasks t LEFT JOIN task_poles p ON p.id = t.pole_id
-        WHERE t.status = 'done' AND t.completed_at IS NOT NULL
+        WHERE t.status = 'done' AND t.completed_at IS NOT NULL AND ${visibleTaskSql('t', 1)}
         ORDER BY t.completed_at DESC, t.id DESC
-        LIMIT ${RECENT_LIMIT}`
+        LIMIT ${RECENT_LIMIT}`,
+      [taskViewer(user)]
     ),
     query(
       `SELECT (SELECT COUNT(*)::int FROM wiki_pages) AS pages,

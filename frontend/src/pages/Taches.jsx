@@ -73,6 +73,7 @@ export default function Taches({ session, onSessionChange }) {
   const [poles, setPoles] = useState([]);
   const [members, setMembers] = useState([]);
   const [canManagePoles, setCanManagePoles] = useState(false);
+  const [viewAll, setViewAll] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [boardError, setBoardError] = useState('');
@@ -100,6 +101,7 @@ export default function Taches({ session, onSessionChange }) {
         setPoles(data.poles);
         setMembers(data.members);
         setCanManagePoles(data.canManagePoles);
+        setViewAll(data.viewAll);
       })
       .catch((err) => setError(errorMessage(err, 'Impossible de charger les tâches')))
       .finally(() => setLoading(false));
@@ -252,7 +254,7 @@ export default function Taches({ session, onSessionChange }) {
         <div>
           <h1>Tâches</h1>
           <p className="muted">
-            {view === 'carte' ? 'Carte des dépendances · ce qui doit être fait avant quoi' : "Kanban de l'asso · glisse les cartes d'une colonne à l'autre"}
+            {view === 'carte' ? 'Carte des dépendances · ce qui doit être fait avant quoi' : `${viewAll ? "Kanban de l'asso" : 'Tes tâches (responsable ou auteur)'} · glisse les cartes d'une colonne à l'autre`}
           </p>
         </div>
         <div className="wiki-header-actions">

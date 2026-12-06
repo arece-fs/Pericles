@@ -384,18 +384,20 @@ Les tables `gallery_*` sont dans les sauvegardes de la base ; les miniatures non
 
 ### Permissions (rôles d'accès)
 
-| Rôle d'accès     | Annuaire visible                         | Ask ARECE | Galerie |
-|------------------|------------------------------------------|-----------|---------|
-| Bureau           | Tout (y compris prospects)               | Complet   | Oui + synchro et liens Drive |
-| Actif L1         | Bureau + actifs de l'année               | Limité    | Oui     |
-| Actif L2         | Tout                                     | Limité    | Oui     |
-| Alumni L1        | Lui-même + alumni                        | Aucun     | Oui     |
-| Alumni L2        | Tout                                     | Limité    | Oui     |
-| Honoraire L1/L2  | Lui-même / tout *(non spécifié, à valider)* | Aucun / Limité | Non / Oui |
-| Prospect         | Aucun                                    | Aucun     | Non     |
+| Rôle d'accès     | Annuaire visible                         | Ask ARECE | Galerie | Tâches (Kanban) |
+|------------------|------------------------------------------|-----------|---------|-----------------|
+| Bureau           | Tout (y compris prospects)               | Complet   | Oui + synchro et liens Drive | Toutes |
+| Actif L1         | Bureau + actifs de l'année               | Limité    | Oui     | Les siennes |
+| Actif L2         | Tout                                     | Limité    | Oui     | Toutes |
+| Alumni L1        | Lui-même + alumni                        | Aucun     | Oui     | Les siennes |
+| Alumni L2        | Tout                                     | Limité    | Oui     | Toutes |
+| Honoraire L1/L2  | Lui-même / tout *(non spécifié, à valider)* | Aucun / Limité | Non / Oui | Les siennes / Toutes |
+| Prospect         | Aucun                                    | Aucun     | Non     | Aucune |
+
+« Les siennes » : tâches dont le membre est responsable ou auteur (Kanban, commentaires, accueil et assistant IA).
 
 Ces règles sont des fonctions de `backend/src/auth.js` (`canViewUser`, `getAskAreceAccess`, `canViewGallery`,
-`canManageGallery`) ; `/api/auth/me` les transmet au frontend dans `permissions`.
+`canManageGallery`, `canViewAllTasks`) ; `/api/auth/me` les transmet au frontend dans `permissions`.
 
 « Limité » = sans le dossier `bureau` du Drive. L'année académique va du 1er septembre
 au 31 août ; un « actif de l'année » est un membre au statut `active` (le bureau passe
