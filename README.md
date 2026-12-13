@@ -71,6 +71,13 @@ Activer le SSO Google :
 3. Renseigner `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` dans `.env`, puis redémarrer le backend.
    Le bouton Google reste masqué tant qu'ils sont vides.
 
+### Tâches d'un nouveau membre
+
+Une tâche peut être confiée à une personne sans compte (son nom seul). Quand le bureau **valide son inscription**
+(Gestion des membres), Périclès propose de lui rattacher les tâches à son nom : nom complet (casse, accents et ordre
+ignorés), ou prénom seul si aucun autre compte ne le porte. Le bureau décoche les erreurs ; aucun mail n'est envoyé.
+Code : `backend/src/taskLinking.js`.
+
 ### Dépendances entre tâches et vue « Carte »
 
 Dans la fenêtre d'une tâche, **Dépend de** liste les tâches à terminer avant elle (recherche par titre, 20 au plus).
@@ -426,6 +433,8 @@ les sortants en `alumni` à chaque rentrée).
 | GET     | `/api/annuaire/members/:id`   | ✔ membre |
 | PUT     | `/api/annuaire/profile`       | ✔    |
 | PATCH   | `/api/annuaire/members/:id/access` `{ status?, isBureau?, level?, promo? }` | ✔ bureau |
+| GET     | `/api/annuaire/members/:id/task-matches` (tâches à son nom « sans compte ») | ✔ bureau |
+| POST    | `/api/annuaire/members/:id/link-tasks` `{ taskIds }` | ✔ bureau |
 | DELETE  | `/api/annuaire/members/:id`   | ✔ bureau (ni soi-même, ni un membre du bureau) |
 | GET     | `/api/annuaire/tags`          | ✔ bureau |
 | POST    | `/api/annuaire/tags` `{ name, color, emoji }` | ✔ bureau |

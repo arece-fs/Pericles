@@ -2,7 +2,8 @@ const express = require('express');
 const { limiter } = require('../rateLimit');
 const avatars = require('../avatars');
 const { ImageError } = require('../wikiImages');
-const { query } = require('../db');
+const { query, withTransaction } = require('../db');
+const { findTaskMatches, linkTasks } = require('../taskLinking');
 const { parseId, unique } = require('../validation');
 const {
   userColumns,
@@ -213,6 +214,32 @@ router.patch('/members/:id/access', requireBureau, async (req, res) => {
     [id, next.status, next.is_bureau, next.level, next.promo]
   );
   res.json({ member: formatUser(updated[0]) });
+});
+
+// GET /api/annuaire/members/:id/task-matches — tâches confiées à son nom « sans compte » (bureau)
+router.get('/members/:id/task-matches', requireBureau, async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Identifiant invalide' });
+  const { rows } = await query('SELECT id, full_name FROM users WHERE id = $1', [id]);
+  if (rows.length === 0) return res.status(404).json({ error: 'Membre introuvable' });
+  const matches = await findTaskMatches({ query }, rows[0]);
+  const byTask = new Map();
+  for (const m of matches) if (!byTask.has(m.id)) byTask.set(m.id, { id: m.id, title: m.title, status: m.status, name: m.name });
+  res.json({ tasks: [...byTask.values()] });
+});
+
+// POST /api/annuaire/members/:id/link-tasks { taskIds } — rattache ces tâches à son compte (bureau)
+router.post('/members/:id/link-tasks', requireBureau, async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Identifiant invalide' });
+  const taskIds = req.body?.taskIds;
+  if (!Array.isArray(taskIds) || taskIds.length === 0 || !taskIds.every(Number.isInteger)) {
+    return res.status(400).json({ error: 'Choisis au moins une tâche' });
+  }
+  const { rows } = await query('SELECT id, full_name, status FROM users WHERE id = $1', [id]);
+  if (rows.length === 0) return res.status(404).json({ error: 'Membre introuvable' });
+  if (rows[0].status === 'prospect') return res.status(409).json({ error: "Valide d'abord l'inscription" });
+  res.json({ linked: await withTransaction((client) => linkTasks(client, rows[0], taskIds)) });
 });
 
 // GET /api/annuaire/tags — tous les tags existants avec leur nombre de membres (bureau)
