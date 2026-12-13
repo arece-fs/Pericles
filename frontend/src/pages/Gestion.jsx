@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import DeleteMemberDialog from '../components/DeleteMemberDialog';
+import LinkTasksDialog from '../components/LinkTasksDialog';
 import { useConfirm } from '../components/ConfirmProvider';
 import PromoSelect from '../components/PromoSelect';
 import StatusBadge from '../components/StatusBadge';
@@ -49,6 +50,7 @@ export default function Gestion({ session, onSessionChange }) {
   const [saving, setSaving] = useState({}); // id -> true pendant l'enregistrement
   const [rowState, setRowState] = useState({}); // id -> { saved } | { error }
   const [toDelete, setToDelete] = useState(null); // membre dont la suppression est en cours de confirmation
+  const [toLink, setToLink] = useState(null); // { member, tasks } : tâches à son nom, proposées après validation
 
   useEffect(() => {
     api
@@ -91,10 +93,21 @@ export default function Gestion({ session, onSessionChange }) {
       setRowState((s) => ({ ...s, [member.id]: { saved: true } }));
       setTimeout(() => setRowState((s) => (s[member.id]?.saved ? { ...s, [member.id]: null } : s)), 2000);
       onSessionChange(); // compteur d'inscriptions en attente, ou perte de ses propres droits
+      if (member.status === 'prospect' && data.member.status !== 'prospect') proposeTasks(data.member);
     } catch (err) {
       setRowState((s) => ({ ...s, [member.id]: { error: errorMessage(err, 'Échec de la modification') } }));
     } finally {
       setSaving((s) => ({ ...s, [member.id]: false }));
+    }
+  };
+
+  // Compte tout juste validé : propose de lui rattacher les tâches déjà confiées à son nom
+  const proposeTasks = async (member) => {
+    try {
+      const { data } = await api.get(`/annuaire/members/${member.id}/task-matches`);
+      if (data.tasks.length) setToLink({ member, tasks: data.tasks });
+    } catch (err) {
+      setRowState((s) => ({ ...s, [member.id]: { error: errorMessage(err, 'Compte validé, mais impossible de chercher ses tâches') } }));
     }
   };
 
@@ -319,6 +332,8 @@ export default function Gestion({ session, onSessionChange }) {
           onClose={() => setToDelete(null)}
         />
       )}
+
+      {toLink && <LinkTasksDialog member={toLink.member} tasks={toLink.tasks} onClose={() => setToLink(null)} />}
 
       <details className="card access-legend">
         <summary>Rappel des niveaux d'accès</summary>
